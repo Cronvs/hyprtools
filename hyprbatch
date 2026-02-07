@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+from subprocess import run, DEVNULL
+from json import loads, JSONDecodeError
+from sys import argv
+from re import compile
+
+# --- Configuration ---
+def run_hyprctl(args: list) -> str:
+    """Run a hyprctl command and return stdout."""
+    try:
+        # -j for JSON output is used in specific calls, but here we handle general dispatch
+        result = run(["hyprctl"] + args, capture_output=True, text=True)
+        return result.stdout.strip()
+    except Exception as e:
+        print(f"Failed to run hyprctl {args}: {e}")
+        return ""
+
+def dispatch(command: str, workspace: str, prop: str, query: str) -> None:
+    pattern = compile(query)
+    try:
+        clients = loads(run_hyprctl(["-j", "clients"]))
+    except JSONDecodeError:
+        exit(1)
+
+    if len(clients) > 0 and prop in clients[0]:
+        batch = ' ; '.join(f"dispatch {command} {workspace},address:{client["address"]}" for client in clients if pattern.search(client[prop]))
+
+    run_hyprctl(["--batch", batch])
+
+if __name__ == "__main__":
+
+    if len(argv) != 3:
+        print("Usage: hyprbatch <command> <workspace_number>,<search_term>")
+        exit(1)
+
+    command = argv[1]
+    workspace, query = argv[2].split(",", 1)
+    query = query.split(":", 1)
+
+    prop, query = ("address", query[0]) if len(query) == 1 else query
+
+    dispatch(command, workspace, prop, query)
